@@ -1,0 +1,1620 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QR Studio — صانع وماسح رموز QR</title>
+  <!-- Optional online fallback for jsQR on browsers without BarcodeDetector -->
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js" async></script>
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box; margin: 0; padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+    button, a, input, select { outline: none !important; }
+    button::-moz-focus-inner { border: 0; }
+
+    /* Themes (Default: iOS Black / Dark) */
+    :root {
+      --bg-app: #000000;
+      --bg-card: rgba(28, 28, 30, 0.86);
+      --bg-subtle: rgba(44, 44, 46, 0.82);
+      --bg-glass: rgba(18, 18, 20, 0.78);
+      --border: rgba(255, 255, 255, 0.12);
+      --text: #ffffff;
+      --muted: #98989f;
+      --accent-bg: #ffffff;
+      --accent-text: #000000;
+      --glow: rgba(255, 255, 255, 0.06);
+      --warn-bg: rgba(255, 159, 10, 0.14);
+      --warn-border: rgba(255, 159, 10, 0.4);
+      --warn-text: #ffb340;
+      --err-bg: rgba(255, 69, 58, 0.14);
+      --err-border: rgba(255, 69, 58, 0.4);
+      --err-text: #ff6961;
+      --ok-bg: rgba(48, 209, 88, 0.16);
+      --ok-text: #30d158;
+    }
+    html.light-theme {
+      --bg-app: #f2f2f7;
+      --bg-card: rgba(255, 255, 255, 0.92);
+      --bg-subtle: rgba(229, 229, 234, 0.85);
+      --bg-glass: rgba(242, 242, 247, 0.82);
+      --border: rgba(0, 0, 0, 0.09);
+      --text: #000000;
+      --muted: #6e6e73;
+      --accent-bg: #000000;
+      --accent-text: #ffffff;
+      --glow: rgba(0, 0, 0, 0.04);
+      --warn-text: #b45309;
+      --err-text: #d70015;
+      --ok-text: #248a3d;
+    }
+
+    body {
+      background: var(--bg-app);
+      background-image: radial-gradient(circle at 50% -10%, var(--glow), transparent 60%);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', system-ui, 'Segoe UI', Tahoma, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      line-height: 1.5;
+      transition: background-color 0.35s cubic-bezier(0.22, 1, 0.36, 1), color 0.25s ease;
+    }
+    button, input { font-family: inherit; color: inherit; }
+    .hidden { display: none !important; }
+
+    /* iOS Spring Animations */
+    @keyframes iosFadeUp {
+      from { opacity: 0; transform: translateY(10px) scale(0.985); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @keyframes iosModalPop {
+      from { opacity: 0; transform: scale(0.92); }
+      to { opacity: 1; transform: scale(1); }
+    }
+    @keyframes qrPulse {
+      0% { transform: scale(0.97); }
+      100% { transform: scale(1); }
+    }
+    .anim-view { animation: iosFadeUp 0.32s cubic-bezier(0.22, 1, 0.36, 1); }
+    .anim-pop { animation: qrPulse 0.22s cubic-bezier(0.22, 1, 0.36, 1); }
+
+    /* Frosted Glass Header (iOS Navigation Bar) */
+    header {
+      position: sticky; top: 0; z-index: 30;
+      background: var(--bg-glass);
+      backdrop-filter: blur(22px) saturate(180%);
+      -webkit-backdrop-filter: blur(22px) saturate(180%);
+      border-bottom: 1px solid var(--border);
+      transition: background-color 0.3s ease;
+    }
+    .header-inner {
+      max-width: 920px; margin: 0 auto; padding: 0 16px; height: 60px;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-icon {
+      width: 34px; height: 34px; border-radius: 10px;
+      background: var(--accent-bg); color: var(--accent-text);
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.3s;
+    }
+    .brand-title { font-size: 17px; font-weight: 700; letter-spacing: -0.02em; }
+    .header-actions { display: flex; align-items: center; gap: 8px; }
+    .icon-btn {
+      height: 34px; min-width: 34px; padding: 0 11px; border-radius: 999px;
+      background: var(--bg-subtle); border: 1px solid var(--border);
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      font-size: 12px; font-weight: 700; cursor: pointer;
+      transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.16s;
+    }
+    .icon-btn:active { transform: scale(0.92); }
+    .icon-btn:hover { opacity: 0.88; }
+
+    /* Theme Dropdown Pill */
+    .theme-pills {
+      display: flex; align-items: center; gap: 5px;
+      background: var(--bg-subtle); border: 1px solid var(--border);
+      padding: 4px; border-radius: 999px;
+    }
+    .theme-dot {
+      width: 22px; height: 22px; border-radius: 50%; border: 2px solid transparent;
+      cursor: pointer; transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s;
+    }
+    .theme-dot:active { transform: scale(0.85); }
+    .theme-dot.active { border-color: var(--text); transform: scale(1.1); }
+
+    /* Main */
+    main {
+      flex: 1; max-width: 920px; width: 100%; margin: 0 auto;
+      padding: 18px 16px 44px; display: flex; flex-direction: column; gap: 18px;
+    }
+
+    /* iOS Segmented Control */
+    .mode-switcher {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 5px;
+      background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 18px;
+      backdrop-filter: blur(16px);
+    }
+    .tab-btn {
+      padding: 13px 16px; border-radius: 13px; border: none;
+      background: transparent; color: var(--muted);
+      font-size: 15px; font-weight: 700; cursor: pointer;
+      display: flex; align-items: center; justify-content: center; gap: 10px;
+      transition: all 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .tab-btn:active { transform: scale(0.97); }
+    .tab-btn.active {
+      background: var(--accent-bg); color: var(--accent-text);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+    }
+
+    /* Cards & Layout */
+    .gen-grid {
+      display: grid; grid-template-columns: 1fr; gap: 18px; align-items: start;
+    }
+    @media (min-width: 768px) {
+      .gen-grid { grid-template-columns: 7fr 5fr; }
+      .preview-sticky { position: sticky; top: 80px; }
+    }
+    .stack { display: flex; flex-direction: column; gap: 14px; }
+    .card {
+      background: var(--bg-card); border: 1px solid var(--border);
+      backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+      border-radius: 22px; padding: 20px; display: flex; flex-direction: column; gap: 14px;
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.16);
+      transition: background-color 0.3s, border-color 0.3s;
+    }
+    .card-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .card-title { font-size: 14px; font-weight: 700; }
+    .text-btn {
+      background: none; border: none; color: var(--muted);
+      font-size: 13px; font-weight: 600; cursor: pointer;
+      transition: opacity 0.15s, transform 0.15s;
+    }
+    .text-btn:active { transform: scale(0.94); }
+    .text-btn:hover { color: var(--text); }
+
+    /* Inputs */
+    .text-input {
+      width: 100%; padding: 13px 15px; border-radius: 14px;
+      background: var(--bg-subtle); border: 1px solid var(--border);
+      font-size: 14px; transition: border-color 0.2s, background-color 0.2s;
+    }
+    .text-input:focus { border-color: var(--muted); }
+
+    /* Shape Options */
+    .shapes-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    .shape-btn {
+      padding: 12px 8px; border-radius: 14px;
+      background: var(--bg-subtle); border: 1px solid var(--border);
+      font-size: 12px; font-weight: 700; cursor: pointer;
+      display: flex; flex-direction: column; align-items: center; gap: 6px;
+      transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .shape-btn:active { transform: scale(0.93); }
+    .shape-btn.active {
+      background: var(--accent-bg); color: var(--accent-text); border-color: var(--accent-bg);
+      box-shadow: 0 4px 12px rgba(0,0,0,0.18);
+    }
+
+    /* Color Presets & Pickers */
+    .presets-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    .preset-btn {
+      padding: 7px 12px; border-radius: 999px;
+      background: var(--bg-subtle); border: 1px solid var(--border);
+      font-size: 12px; font-weight: 700; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px;
+      transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .preset-btn:active { transform: scale(0.93); }
+    .preset-dot { width: 14px; height: 14px; border-radius: 50%; border: 1px solid rgba(128,128,128,0.45); }
+    .colors-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .field-label { font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 6px; display: block; }
+    .color-box {
+      display: flex; align-items: center; gap: 8px; padding: 6px 10px;
+      background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 14px;
+    }
+    input[type="color"] {
+      -webkit-appearance: none; appearance: none;
+      width: 30px; height: 28px; border: none; background: transparent; cursor: pointer; flex-shrink: 0;
+    }
+    input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+    input[type="color"]::-webkit-color-swatch { border: 1px solid var(--border); border-radius: 8px; }
+    .hex-input {
+      width: 100%; background: transparent; border: none;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; text-transform: uppercase;
+    }
+
+    /* Preview & Buttons */
+    .preview-box {
+      width: 100%; max-width: 270px; aspect-ratio: 1; margin: 0 auto;
+      background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 22px;
+      padding: 14px; display: flex; align-items: center; justify-content: center;
+    }
+    #qr-canvas { width: 100%; height: 100%; border-radius: 14px; display: block; box-shadow: 0 6px 20px rgba(0,0,0,0.2); }
+    .btn-primary {
+      background: var(--accent-bg); color: var(--accent-text);
+      border: none; border-radius: 14px; padding: 14px 18px;
+      font-size: 14px; font-weight: 700; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      text-decoration: none;
+      transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s;
+    }
+    .btn-primary:active { transform: scale(0.96); }
+    .btn-primary:hover { opacity: 0.92; }
+    .btn-secondary {
+      background: var(--bg-subtle); color: var(--text);
+      border: 1px solid var(--border); border-radius: 14px; padding: 11px 16px;
+      font-size: 13px; font-weight: 700; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .btn-secondary:active { transform: scale(0.96); }
+    .w-full { width: 100%; }
+
+    /* Alerts */
+    .alert-warn {
+      background: var(--warn-bg); border: 1px solid var(--warn-border); color: var(--warn-text);
+      border-radius: 14px; padding: 10px 12px; font-size: 12px; font-weight: 600;
+    }
+    .alert-err {
+      background: var(--err-bg); border: 1px solid var(--err-border); color: var(--err-text);
+      border-radius: 14px; padding: 12px 14px; font-size: 12px; font-weight: 600; line-height: 1.6;
+    }
+
+    /* Scanner */
+    .scan-wrap { max-width: 640px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+    .scan-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+    .scan-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .cam-box {
+      position: relative; border-radius: 22px; overflow: hidden; background: #000;
+      width: 100%; height: min(68vh, 540px); min-height: 380px; border: 1px solid var(--border);
+    }
+    .cam-box video { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .cam-overlay {
+      position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none;
+    }
+    .cam-frame {
+      width: min(66vw, 260px); height: min(66vw, 260px); border: 2.5px solid rgba(255,255,255,0.9); border-radius: 24px;
+      box-shadow: 0 0 0 9999px rgba(0,0,0,0.42); position: relative;
+    }
+    @keyframes laser { 0%, 100% { top: 10%; } 50% { top: 88%; } }
+    .cam-laser {
+      position: absolute; left: 10px; right: 10px; height: 2px; background: #fff;
+      box-shadow: 0 0 8px #fff; animation: laser 2s ease-in-out infinite;
+    }
+    .drop-zone {
+      border: 2px dashed var(--border); background: var(--bg-subtle); border-radius: 18px;
+      padding: 32px 16px; text-align: center; cursor: pointer;
+      display: flex; flex-direction: column; align-items: center; gap: 8px;
+      transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s;
+    }
+    .drop-zone:active { transform: scale(0.98); }
+    .drop-zone.dragover { border-color: var(--text); }
+    .drop-icon {
+      width: 46px; height: 46px; border-radius: 14px; background: var(--bg-card); border: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: center;
+    }
+    .result-box {
+      background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 14px;
+      padding: 14px; font-family: ui-monospace, monospace; font-size: 13px;
+      word-break: break-all; user-select: all;
+    }
+    .badge-ok {
+      display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px;
+      background: var(--ok-bg); color: var(--ok-text); font-size: 12px; font-weight: 700;
+    }
+    .actions-row { display: flex; flex-wrap: wrap; gap: 8px; }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,0.65);
+      backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+      display: flex; align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal-card {
+      background: var(--bg-card); border: 1px solid var(--border); border-radius: 26px;
+      backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px);
+      max-width: 400px; width: 100%; padding: 24px; display: flex; flex-direction: column; gap: 16px;
+      box-shadow: 0 24px 50px rgba(0,0,0,0.45);
+      animation: iosModalPop 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .tut-center { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 6px 0; }
+    .tut-icon {
+      width: 58px; height: 58px; border-radius: 18px;
+      background: var(--accent-bg); color: var(--accent-text);
+      display: flex; align-items: center; justify-content: center;
+    }
+    .tut-dots { display: flex; justify-content: center; gap: 6px; }
+    .tut-dot { height: 7px; width: 7px; border-radius: 99px; background: var(--border); transition: all 0.25s cubic-bezier(0.22, 1, 0.36, 1); }
+    .tut-dot.active { width: 22px; background: var(--text); }
+    .save-img-preview {
+      width: 220px; height: 220px; margin: 0 auto; border-radius: 16px;
+      border: 1px solid var(--border); display: block;
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); z-index: 60;
+      background: var(--accent-bg); color: var(--accent-text);
+      padding: 10px 20px; border-radius: 999px; font-size: 13px; font-weight: 700;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+      animation: iosFadeUp 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Header -->
+  <header>
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-icon">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+            <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+            <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+            <path d="M14 14h3v3h-3zM17 17h4v4h-4z"></path>
+          </svg>
+        </div>
+        <span class="brand-title" data-i18n="appTitle">QR Studio</span>
+      </div>
+
+      <div class="header-actions">
+        <button id="btn-toggle-theme" type="button" class="icon-btn" aria-label="Toggle Theme">
+          <svg id="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+          <svg id="icon-moon" class="hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+          </svg>
+        </button>
+        <button id="btn-toggle-lang" type="button" class="icon-btn">EN</button>
+        <button id="btn-open-tutorial" type="button" class="icon-btn" title="Help">?</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Big Mode Switcher -->
+    <nav class="mode-switcher" aria-label="Mode Switcher">
+      <button id="tab-btn-generate" type="button" data-tab="generate" class="tab-btn active">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+          <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+          <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+          <path d="M14 14h3v3h-3zM17 17h4v4h-4z"></path>
+        </svg>
+        <span data-i18n="tabGenerate">صانع QR</span>
+      </button>
+      <button id="tab-btn-scan" type="button" data-tab="scan" class="tab-btn">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 12h10"></path>
+        </svg>
+        <span data-i18n="tabScan">ماسح QR</span>
+      </button>
+    </nav>
+
+    <!-- ==================== GENERATOR VIEW ==================== -->
+    <section id="view-generate" class="gen-grid">
+      <div class="stack">
+        <!-- 1. Input -->
+        <div class="card">
+          <div class="card-header">
+            <label for="qr-input" class="card-title" data-i18n="step1Title">الرابط أو النص</label>
+            <button id="btn-clear-input" type="button" class="text-btn" data-i18n="btnClear">مسح</button>
+          </div>
+          <input id="qr-input" type="text" value="https://google.com" class="text-input" dir="ltr" />
+          <div id="length-warning" class="alert-warn hidden" data-i18n="lengthWarn">النص طويل جداً، اختصره قليلاً لسهولة المسح.</div>
+        </div>
+
+        <!-- 2. Shape -->
+        <div class="card">
+          <h2 class="card-title" data-i18n="step2Title">شكل الكود</h2>
+          <div class="shapes-grid">
+            <button type="button" data-shape="square" class="shape-btn">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="3" width="8" height="8"/><rect x="13" y="3" width="8" height="8"/><rect x="3" y="13" width="8" height="8"/><rect x="13" y="13" width="8" height="8"/></svg>
+              <span data-i18n="shapeSquare">مربع</span>
+            </button>
+            <button type="button" data-shape="rounded" class="shape-btn active">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="3" width="8" height="8" rx="2.5"/><rect x="13" y="3" width="8" height="8" rx="2.5"/><rect x="3" y="13" width="8" height="8" rx="2.5"/><rect x="13" y="13" width="8" height="8" rx="2.5"/></svg>
+              <span data-i18n="shapeRounded">ناعم</span>
+            </button>
+            <button type="button" data-shape="dots" class="shape-btn">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="7" cy="7" r="4"/><circle cx="17" cy="7" r="4"/><circle cx="7" cy="17" r="4"/><circle cx="17" cy="17" r="4"/></svg>
+              <span data-i18n="shapeDots">دوائر</span>
+            </button>
+            <button type="button" data-shape="classy" class="shape-btn">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="3" width="8" height="8" rx="3"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="3"/></svg>
+              <span data-i18n="shapeClassy">كلاسيك</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 3. Colors -->
+        <div class="card">
+          <h2 class="card-title" data-i18n="step3Title">الألوان</h2>
+          <div class="presets-row">
+            <button type="button" class="preset-btn" data-fg="#000000" data-bg="#ffffff">
+              <span class="preset-dot" style="background:#000"></span>
+              <span data-i18n="presetClassic">أسود</span>
+            </button>
+            <button type="button" class="preset-btn" data-fg="#ffffff" data-bg="#09090b">
+              <span class="preset-dot" style="background:#fff"></span>
+              <span data-i18n="presetInvert">أبيض</span>
+            </button>
+            <button type="button" class="preset-btn" data-fg="#2563eb" data-bg="#ffffff">
+              <span class="preset-dot" style="background:#2563eb"></span>
+              <span data-i18n="presetBlue">أزرق</span>
+            </button>
+            <button type="button" class="preset-btn" data-fg="#059669" data-bg="#ffffff">
+              <span class="preset-dot" style="background:#059669"></span>
+              <span data-i18n="presetGreen">أخضر</span>
+            </button>
+            <button type="button" class="preset-btn" data-fg="#e11d48" data-bg="#ffffff">
+              <span class="preset-dot" style="background:#e11d48"></span>
+              <span data-i18n="presetRose">أحمر</span>
+            </button>
+          </div>
+
+          <div class="colors-grid">
+            <div>
+              <label for="color-fg" class="field-label" data-i18n="fgColorLabel">لون الكود</label>
+              <div class="color-box">
+                <input id="color-fg" type="color" value="#000000" />
+                <input id="color-fg-hex" type="text" value="#000000" maxlength="7" dir="ltr" class="hex-input" />
+              </div>
+            </div>
+            <div>
+              <label for="color-bg" class="field-label" data-i18n="bgColorLabel">لون الخلفية</label>
+              <div class="color-box">
+                <input id="color-bg" type="color" value="#ffffff" />
+                <input id="color-bg-hex" type="text" value="#ffffff" maxlength="7" dir="ltr" class="hex-input" />
+              </div>
+            </div>
+          </div>
+
+          <div id="contrast-warning" class="alert-warn hidden" data-i18n="contrastWarn">تنبيه: التباين بين اللونين ضعيف، ممكن يصعب مسح الكود.</div>
+        </div>
+
+        <!-- 4. Center Logo from Gallery -->
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title" data-i18n="step4Title">صورة في المنتصف (اختياري)</h2>
+            <button id="btn-remove-logo" type="button" class="text-btn hidden" data-i18n="btnRemoveLogo">إزالة</button>
+          </div>
+          <div style="display:flex;align-items:center;gap:12px;">
+            <input id="logo-file-input" type="file" accept="image/*" class="hidden" />
+            <button id="btn-pick-logo" type="button" class="btn-secondary" style="flex:1;">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+              <span data-i18n="btnPickLogo">اختيار صورة من المعرض</span>
+            </button>
+            <img id="logo-thumb" class="hidden" alt="Logo" style="width:44px;height:44px;border-radius:10px;object-fit:cover;border:1px solid var(--border);" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Preview & Save -->
+      <div class="preview-sticky">
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title" data-i18n="previewTitle">المعاينة</h2>
+            <button id="btn-reset-style" type="button" class="text-btn" data-i18n="btnReset">إرجاع الافتراضي</button>
+          </div>
+          <div class="preview-box">
+            <canvas id="qr-canvas" width="520" height="520"></canvas>
+          </div>
+          <button id="btn-download-png" type="button" class="btn-primary w-full">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span data-i18n="btnSavePng">حفظ صورة QR</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SCANNER VIEW ==================== -->
+    <section id="view-scan" class="scan-wrap hidden">
+      <div class="card">
+        <div class="scan-header">
+          <div>
+            <h2 class="card-title" data-i18n="scanTitle">ماسح رموز QR</h2>
+            <p class="scan-sub" data-i18n="scanSubtitle">امسح بالكاميرا مباشرة أو ارفع صورة من جهازك</p>
+          </div>
+          <div>
+            <button id="btn-start-camera" type="button" class="btn-primary">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+              <span data-i18n="btnStartCam">تشغيل الكاميرا</span>
+            </button>
+            <button id="btn-stop-camera" type="button" class="btn-secondary hidden" data-i18n="btnStopCam">إيقاف الكاميرا</button>
+          </div>
+        </div>
+
+        <div id="camera-container" class="cam-box hidden">
+          <video id="scan-video" playsinline muted></video>
+          <div class="cam-overlay">
+            <div class="cam-frame"><div class="cam-laser"></div></div>
+          </div>
+        </div>
+
+        <div id="camera-error" class="alert-err hidden"></div>
+
+        <div id="drop-zone" class="drop-zone">
+          <input id="scan-file-input" type="file" accept="image/*" class="hidden" />
+          <div class="drop-icon">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+          </div>
+          <strong style="font-size:14px;" data-i18n="dropTitle">ارفع صورة QR Code أو اسحبها هنا</strong>
+          <span style="font-size:12px;color:var(--muted);" data-i18n="dropHint">PNG, JPG, WebP</span>
+        </div>
+        <canvas id="scan-canvas" class="hidden"></canvas>
+      </div>
+
+      <div id="scan-result-card" class="card hidden">
+        <div class="card-header">
+          <span class="badge-ok" data-i18n="scanSuccess">تم قراءة الرمز بنجاح</span>
+          <button id="btn-clear-scan" type="button" class="text-btn" data-i18n="btnClear">مسح</button>
+        </div>
+        <div id="scan-result-text" class="result-box" dir="ltr"></div>
+        <div class="actions-row">
+          <a id="btn-open-scanned-url" href="#" target="_blank" rel="noopener noreferrer" class="btn-primary hidden" data-i18n="btnOpenLink">فتح الرابط</a>
+          <button id="btn-copy-scanned" type="button" class="btn-secondary" data-i18n="btnCopyText">نسخ النص</button>
+          <button id="btn-edit-scanned" type="button" class="btn-secondary" data-i18n="btnUseInGen">صنع QR منه</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== SAVE IMAGE MODAL (FALLBACK + PREVIEW) ==================== -->
+  <div id="save-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="card-header">
+        <h3 class="card-title" data-i18n="saveModalTitle">صورة الـ QR جاهزة للحفظ</h3>
+        <button id="btn-close-save" type="button" class="text-btn" data-i18n="btnClose">إغلاق</button>
+      </div>
+      <img id="save-img-el" class="save-img-preview" alt="QR Code" />
+      <p style="font-size:12px;color:var(--muted);text-align:center;" data-i18n="saveModalHint">إذا ما بدأ التحميل تلقائياً، اضغط مطولاً على الصورة (أو كليك يمين ← حفظ الصورة).</p>
+      <a id="save-direct-link" download="qr-code.png" href="#" class="btn-primary w-full" data-i18n="btnDownloadDirect">تحميل الصورة (PNG)</a>
+    </div>
+  </div>
+
+  <!-- ==================== ONBOARDING TUTORIAL MODAL ==================== -->
+  <div id="tutorial-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="card-header">
+        <span id="tut-step-badge" style="font-size:12px;font-weight:800;color:var(--muted);">1 / 4</span>
+        <button id="btn-skip-tutorial" type="button" class="text-btn" data-i18n="tutSkip">تخطي</button>
+      </div>
+      <div class="tut-center">
+        <div id="tut-icon-box" class="tut-icon"></div>
+        <h3 id="tut-title" style="font-size:18px;font-weight:800;"></h3>
+        <p id="tut-desc" style="font-size:13px;color:var(--muted);"></p>
+      </div>
+      <div id="tut-dots" class="tut-dots"></div>
+      <div style="display:flex;gap:10px;">
+        <button id="btn-tut-prev" type="button" class="btn-secondary" data-i18n="tutPrev">السابق</button>
+        <button id="btn-tut-next" type="button" class="btn-primary" style="flex:1;" data-i18n="tutNext">التالي</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script>
+    (() => {
+      // =========================================================================
+      // 1. PURE OFFLINE QR CODE ENCODER (ISO/IEC 18004, Byte Mode, EC Level M, V1-V10)
+      // =========================================================================
+      const QRCore = (() => {
+        const EXP = new Uint8Array(512);
+        const LOG = new Uint8Array(256);
+        let x = 1;
+        for (let i = 0; i < 255; i++) {
+          EXP[i] = x;
+          LOG[x] = i;
+          x <<= 1;
+          if (x & 0x100) x ^= 0x11d;
+        }
+        for (let i = 255; i < 512; i++) EXP[i] = EXP[i - 255];
+
+        function gfMul(a, b) {
+          return a === 0 || b === 0 ? 0 : EXP[LOG[a] + LOG[b]];
+        }
+
+        function rsGeneratorPoly(deg) {
+          let poly = [1];
+          for (let i = 0; i < deg; i++) {
+            const next = new Array(poly.length + 1).fill(0);
+            const root = EXP[i];
+            for (let j = 0; j < poly.length; j++) {
+              next[j] ^= poly[j];
+              next[j + 1] ^= gfMul(poly[j], root);
+            }
+            poly = next;
+          }
+          return poly;
+        }
+
+        function rsEncode(data, ecCount) {
+          const gen = rsGeneratorPoly(ecCount);
+          const res = new Uint8Array(data.length + ecCount);
+          res.set(data);
+          for (let i = 0; i < data.length; i++) {
+            const factor = res[i];
+            if (factor !== 0) {
+              for (let j = 0; j < gen.length; j++) {
+                res[i + j] ^= gfMul(gen[j], factor);
+              }
+            }
+          }
+          return res.slice(data.length);
+        }
+
+        // [version, size, totalDataBytes, ecPerBlock, blocks: [[count, dataBytes], ...], alignCoords]
+        const VERSIONS_M = [
+          null,
+          [1, 21, 16, 10, [[1, 16]], []],
+          [2, 25, 28, 16, [[1, 28]], [6, 18]],
+          [3, 29, 44, 26, [[1, 44]], [6, 22]],
+          [4, 33, 64, 18, [[2, 32]], [6, 26]],
+          [5, 37, 86, 24, [[2, 43]], [6, 30]],
+          [6, 41, 108, 16, [[4, 27]], [6, 34]],
+          [7, 45, 124, 18, [[4, 31]], [6, 22, 38]],
+          [8, 49, 154, 22, [[2, 38], [2, 39]], [6, 24, 42]],
+          [9, 53, 182, 22, [[3, 36], [2, 37]], [6, 26, 46]],
+          [10, 57, 216, 26, [[4, 43], [1, 44]], [6, 28, 50]],
+        ];
+
+        // Format info for EC Level M (00) + mask 0..7
+        const FORMAT_M = [
+          0x5412, 0x5125, 0x5e7c, 0x5b4b, 0x45f9, 0x40ce, 0x4f97, 0x4aa0
+        ];
+        // Version info (BCH) for V7..V10
+        const VERSION_BITS = {
+          7: 0x07c94, 8: 0x085bc, 9: 0x09a99, 10: 0x0a4d3
+        };
+
+        function utf8Bytes(str) {
+          if (typeof TextEncoder !== 'undefined') return Array.from(new TextEncoder().encode(str));
+          const out = [];
+          for (let i = 0; i < str.length; i++) {
+            const c = str.charCodeAt(i);
+            if (c < 128) out.push(c);
+            else if (c < 2048) out.push(192 | (c >> 6), 128 | (c & 63));
+            else out.push(224 | (c >> 12), 128 | ((c >> 6) & 63), 128 | (c & 63));
+          }
+          return out;
+        }
+
+        function encode(text) {
+          const bytes = utf8Bytes(text || ' ');
+          let verSpec = null;
+          let truncated = false;
+          for (let v = 1; v < VERSIONS_M.length; v++) {
+            const spec = VERSIONS_M[v];
+            const headerBits = v >= 10 ? 20 : 12; // 4 mode + 8/16 len
+            const capBytes = spec[2];
+            if (headerBits + bytes.length * 8 <= capBytes * 8) {
+              verSpec = spec;
+              break;
+            }
+          }
+          if (!verSpec) {
+            verSpec = VERSIONS_M[10];
+            truncated = true;
+          }
+
+          const [ver, size, totalData, ecPerBlock, blockGroups, align] = verSpec;
+          const maxBytes = ver >= 10 ? totalData - 3 : totalData - 2;
+          const payload = bytes.slice(0, maxBytes);
+
+          // Bit buffer
+          const bits = [];
+          const pushBits = (val, len) => {
+            for (let i = len - 1; i >= 0; i--) bits.push((val >> i) & 1);
+          };
+          pushBits(0b0100, 4); // Byte mode
+          pushBits(payload.length, ver >= 10 ? 16 : 8);
+          for (const b of payload) pushBits(b, 8);
+          const totalBits = totalData * 8;
+          const termLen = Math.min(4, totalBits - bits.length);
+          pushBits(0, termLen);
+          while (bits.length % 8 !== 0) bits.push(0);
+          let padToggle = 0;
+          while (bits.length < totalBits) {
+            pushBits(padToggle ? 0x11 : 0xec, 8);
+            padToggle ^= 1;
+          }
+
+          const dataBytes = new Uint8Array(totalData);
+          for (let i = 0; i < totalData; i++) {
+            let b = 0;
+            for (let j = 0; j < 8; j++) b = (b << 1) | bits[i * 8 + j];
+            dataBytes[i] = b;
+          }
+
+          // Split into blocks & compute EC
+          const dataBlocks = [];
+          const ecBlocks = [];
+          let offset = 0;
+          for (const [count, bLen] of blockGroups) {
+            for (let i = 0; i < count; i++) {
+              const blk = dataBytes.slice(offset, offset + bLen);
+              offset += bLen;
+              dataBlocks.push(blk);
+              ecBlocks.push(rsEncode(blk, ecPerBlock));
+            }
+          }
+
+          // Interleave
+          const codewords = [];
+          const maxDataLen = Math.max(...dataBlocks.map(b => b.length));
+          for (let i = 0; i < maxDataLen; i++) {
+            for (const b of dataBlocks) if (i < b.length) codewords.push(b[i]);
+          }
+          for (let i = 0; i < ecPerBlock; i++) {
+            for (const e of ecBlocks) codewords.push(e[i]);
+          }
+
+          // Build Matrix
+          const grid = Array.from({ length: size }, () => new Int8Array(size).fill(-1));
+          const isFunc = Array.from({ length: size }, () => new Uint8Array(size));
+
+          const setFunc = (r, c, val) => {
+            if (r >= 0 && r < size && c >= 0 && c < size) {
+              grid[r][c] = val ? 1 : 0;
+              isFunc[r][c] = 1;
+            }
+          };
+
+          const drawFinder = (r0, c0) => {
+            for (let dr = -1; dr <= 7; dr++) {
+              for (let dc = -1; dc <= 7; dc++) {
+                const r = r0 + dr, c = c0 + dc;
+                if (r < 0 || r >= size || c < 0 || c >= size) continue;
+                const on = (dr >= 0 && dr <= 6 && dc >= 0 && dc <= 6) &&
+                  (dr === 0 || dr === 6 || dc === 0 || dc === 6 || (dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4));
+                setFunc(r, c, on);
+              }
+            }
+          };
+          drawFinder(0, 0);
+          drawFinder(0, size - 7);
+          drawFinder(size - 7, 0);
+
+          // Timing
+          for (let i = 8; i < size - 8; i++) {
+            setFunc(6, i, i % 2 === 0);
+            setFunc(i, 6, i % 2 === 0);
+          }
+
+          // Dark module
+          setFunc(size - 8, 8, 1);
+
+          // Alignment patterns
+          for (const ar of align) {
+            for (const ac of align) {
+              if ((ar < 9 && ac < 9) || (ar < 9 && ac >= size - 8) || (ar >= size - 8 && ac < 9)) continue;
+              for (let dr = -2; dr <= 2; dr++) {
+                for (let dc = -2; dc <= 2; dc++) {
+                  const on = Math.max(Math.abs(dr), Math.abs(dc)) !== 1;
+                  setFunc(ar + dr, ac + dc, on);
+                }
+              }
+            }
+          }
+
+          // Reserve format info
+          for (let i = 0; i < 9; i++) {
+            if (i !== 6) { setFunc(8, i, 0); setFunc(i, 8, 0); }
+          }
+          for (let i = 0; i < 8; i++) {
+            setFunc(8, size - 1 - i, 0);
+            if (i < 7) setFunc(size - 1 - i, 8, 0);
+          }
+
+          // Version info for V7+
+          if (ver >= 7) {
+            const vBits = VERSION_BITS[ver];
+            for (let i = 0; i < 18; i++) {
+              const bit = (vBits >> i) & 1;
+              const r = Math.floor(i / 3);
+              const c = size - 11 + (i % 3);
+              setFunc(r, c, bit);
+              setFunc(c, r, bit);
+            }
+          }
+
+          // Place data bits
+          let bitIdx = 0;
+          const totalCodeBits = codewords.length * 8;
+          let up = true;
+          for (let col = size - 1; col >= 1; col -= 2) {
+            if (col === 6) col--;
+            for (let i = 0; i < size; i++) {
+              const r = up ? size - 1 - i : i;
+              for (let dc = 0; dc < 2; dc++) {
+                const c = col - dc;
+                if (!isFunc[r][c]) {
+                  let bit = 0;
+                  if (bitIdx < totalCodeBits) {
+                    bit = (codewords[bitIdx >> 3] >> (7 - (bitIdx & 7))) & 1;
+                    bitIdx++;
+                  }
+                  grid[r][c] = bit;
+                }
+              }
+            }
+            up = !up;
+          }
+
+          // Evaluate 8 masks
+          const maskFn = [
+            (r, c) => (r + c) % 2 === 0,
+            (r, c) => r % 2 === 0,
+            (r, c) => c % 3 === 0,
+            (r, c) => (r + c) % 3 === 0,
+            (r, c) => (Math.floor(r / 2) + Math.floor(c / 3)) % 2 === 0,
+            (r, c) => ((r * c) % 2 + (r * c) % 3) === 0,
+            (r, c) => (((r * c) % 2 + (r * c) % 3) % 2) === 0,
+            (r, c) => (((r + c) % 2 + (r * c) % 3) % 2) === 0,
+          ];
+
+          const applyFormat = (mat, maskId) => {
+            const fmt = FORMAT_M[maskId];
+            for (let i = 0; i < 6; i++) {
+              mat[8][i] = (fmt >> (14 - i)) & 1;
+              mat[i][8] = (fmt >> i) & 1;
+            }
+            mat[8][7] = (fmt >> 8) & 1;
+            mat[8][8] = (fmt >> 7) & 1;
+            mat[7][8] = (fmt >> 6) & 1;
+            for (let i = 0; i < 7; i++) {
+              mat[size - 1 - i][8] = (fmt >> (14 - i)) & 1;
+            }
+            for (let i = 0; i < 8; i++) {
+              mat[8][size - 8 + i] = (fmt >> (7 - i)) & 1;
+            }
+          };
+
+          const penalty = (mat) => {
+            let score = 0;
+            for (let r = 0; r < size; r++) {
+              let run = 1;
+              for (let c = 1; c < size; c++) {
+                if (mat[r][c] === mat[r][c - 1]) {
+                  run++;
+                  if (run === 5) score += 3;
+                  else if (run > 5) score += 1;
+                } else run = 1;
+              }
+            }
+            for (let c = 0; c < size; c++) {
+              let run = 1;
+              for (let r = 1; r < size; r++) {
+                if (mat[r][c] === mat[r - 1][c]) {
+                  run++;
+                  if (run === 5) score += 3;
+                  else if (run > 5) score += 1;
+                } else run = 1;
+              }
+            }
+            for (let r = 0; r < size - 1; r++) {
+              for (let c = 0; c < size - 1; c++) {
+                const v = mat[r][c];
+                if (v === mat[r][c + 1] && v === mat[r + 1][c] && v === mat[r + 1][c + 1]) score += 3;
+              }
+            }
+            return score;
+          };
+
+          let bestMat = null;
+          let bestScore = Infinity;
+          for (let m = 0; m < 8; m++) {
+            const mat = grid.map((row, r) => row.map((v, c) => (isFunc[r][c] ? v : v ^ (maskFn[m](r, c) ? 1 : 0))));
+            applyFormat(mat, m);
+            const sc = penalty(mat);
+            if (sc < bestScore) {
+              bestScore = sc;
+              bestMat = mat;
+            }
+          }
+
+          return { matrix: bestMat, size, truncated };
+        }
+
+        return { encode };
+      })();
+
+      // =========================================================================
+      // 2. CANVAS RENDERER WITH CUSTOM SHAPES & COLORS
+      // =========================================================================
+      function drawQRToCanvas(canvas, text, opts) {
+        const { shape, fgColor, bgColor } = opts;
+        const { matrix, size, truncated } = QRCore.encode(text);
+        const w = canvas.width;
+        const ctx = canvas.getContext('2d');
+
+        ctx.fillStyle = bgColor;
+        ctx.fillRect(0, 0, w, w);
+
+        const quiet = 4; // 4-module standard quiet zone
+        const totalMods = size + quiet * 2;
+        const cell = w / totalMods;
+        const ox = quiet * cell;
+        const oy = quiet * cell;
+
+        ctx.fillStyle = fgColor;
+
+        const isFinder = (r, c) =>
+          (r < 7 && c < 7) || (r < 7 && c >= size - 7) || (r >= size - 7 && c < 7);
+
+        const roundRectPath = (x, y, rw, rh, rad) => {
+          const r = Math.min(rad, rw / 2, rh / 2);
+          ctx.beginPath();
+          ctx.moveTo(x + r, y);
+          ctx.arcTo(x + rw, y, x + rw, y + rh, r);
+          ctx.arcTo(x + rw, y + rh, x, y + rh, r);
+          ctx.arcTo(x, y + rh, x, y, r);
+          ctx.arcTo(x, y, x + rw, y, r);
+          ctx.closePath();
+        };
+
+        const drawFinderStyled = (r0, c0) => {
+          const fx = ox + c0 * cell;
+          const fy = oy + r0 * cell;
+          const outer = 7 * cell;
+          const mid = 5 * cell;
+          const inner = 3 * cell;
+
+          if (shape === 'square') {
+            ctx.fillStyle = fgColor;
+            ctx.fillRect(fx, fy, outer, outer);
+            ctx.fillStyle = bgColor;
+            ctx.fillRect(fx + cell, fy + cell, mid, mid);
+            ctx.fillStyle = fgColor;
+            ctx.fillRect(fx + 2 * cell, fy + 2 * cell, inner, inner);
+          } else {
+            const outerRad = shape === 'dots' ? outer * 0.34 : outer * 0.26;
+            const midRad = shape === 'dots' ? mid * 0.32 : mid * 0.22;
+            const innerRad = shape === 'dots' ? inner * 0.5 : inner * 0.28;
+
+            ctx.fillStyle = fgColor;
+            roundRectPath(fx, fy, outer, outer, outerRad);
+            ctx.fill();
+
+            ctx.fillStyle = bgColor;
+            roundRectPath(fx + cell, fy + cell, mid, mid, midRad);
+            ctx.fill();
+
+            ctx.fillStyle = fgColor;
+            roundRectPath(fx + 2 * cell, fy + 2 * cell, inner, inner, innerRad);
+            ctx.fill();
+          }
+        };
+
+        // Draw styled 3 finder corners
+        drawFinderStyled(0, 0);
+        drawFinderStyled(0, size - 7);
+        drawFinderStyled(size - 7, 0);
+
+        // Draw data & timing modules
+        ctx.fillStyle = fgColor;
+        for (let r = 0; r < size; r++) {
+          for (let c = 0; c < size; c++) {
+            if (!matrix[r][c] || isFinder(r, c)) continue;
+            const x = ox + c * cell;
+            const y = oy + r * cell;
+
+            if (shape === 'square') {
+              ctx.fillRect(x, y, Math.ceil(cell), Math.ceil(cell));
+            } else if (shape === 'dots') {
+              ctx.beginPath();
+              ctx.arc(x + cell / 2, y + cell / 2, cell * 0.43, 0, Math.PI * 2);
+              ctx.fill();
+            } else if (shape === 'rounded') {
+              roundRectPath(x + cell * 0.05, y + cell * 0.05, cell * 0.9, cell * 0.9, cell * 0.28);
+              ctx.fill();
+            } else if (shape === 'classy') {
+              // Connected pill/leaf look: connect to right/bottom neighbors
+              const hasR = c + 1 < size && !isFinder(r, c + 1) && matrix[r][c + 1];
+              const hasL = c - 1 >= 0 && !isFinder(r, c - 1) && matrix[r][c - 1];
+              const hasD = r + 1 < size && !isFinder(r + 1, c) && matrix[r + 1][c];
+              const hasU = r - 1 >= 0 && !isFinder(r - 1, c) && matrix[r - 1][c];
+              const pad = cell * 0.04;
+              const rx = x + (hasL ? 0 : pad);
+              const ry = y + (hasU ? 0 : pad);
+              const rw = cell - (hasL ? 0 : pad) - (hasR ? 0 : pad);
+              const rh = cell - (hasU ? 0 : pad) - (hasD ? 0 : pad);
+              const rad = (!hasL && !hasU && !hasR && !hasD) ? cell * 0.42 : cell * 0.25;
+              roundRectPath(rx, ry, rw + 0.4, rh + 0.4, rad);
+              ctx.fill();
+            }
+          }
+        }
+        if (opts.logoImg) {
+          const qrInner = size * cell;
+          const logoSize = qrInner * 0.22;
+          const pad = logoSize * 0.14;
+          const lx = (w - logoSize) / 2;
+          const ly = (w - logoSize) / 2;
+
+          ctx.fillStyle = bgColor;
+          roundRectPath(lx - pad, ly - pad, logoSize + pad * 2, logoSize + pad * 2, (logoSize + pad * 2) * 0.24);
+          ctx.fill();
+
+          ctx.save();
+          roundRectPath(lx, ly, logoSize, logoSize, logoSize * 0.2);
+          ctx.clip();
+          ctx.drawImage(opts.logoImg, lx, ly, logoSize, logoSize);
+          ctx.restore();
+        }
+        return { truncated };
+      }
+
+      // =========================================================================
+      // 3. APP STATE, I18N, THEME, & UI LOGIC
+      // =========================================================================
+      const i18n = {
+        ar: {
+          appTitle: 'QR Studio',
+          tabGenerate: 'صانع QR',
+          tabScan: 'ماسح QR',
+          step1Title: 'الرابط أو النص',
+          btnClear: 'مسح',
+          lengthWarn: 'النص طويل جداً، اختصره قليلاً لسهولة المسح.',
+          step2Title: 'شكل الكود',
+          shapeSquare: 'مربع',
+          shapeRounded: 'ناعم',
+          shapeDots: 'دوائر',
+          shapeClassy: 'كلاسيك',
+          step3Title: 'الألوان',
+          step4Title: 'صورة في المنتصف (اختياري)',
+          btnPickLogo: 'اختيار صورة من المعرض',
+          btnRemoveLogo: 'إزالة',
+          presetClassic: 'أسود',
+          presetInvert: 'أبيض',
+          presetBlue: 'أزرق',
+          presetGreen: 'أخضر',
+          presetRose: 'أحمر',
+          fgColorLabel: 'لون الكود',
+          bgColorLabel: 'لون الخلفية',
+          contrastWarn: 'تنبيه: التباين بين اللونين ضعيف، ممكن يصعب مسح الكود.',
+          previewTitle: 'المعاينة',
+          btnReset: 'إرجاع الافتراضي',
+          btnSavePng: 'حفظ صورة QR',
+          saveModalTitle: 'صورة الـ QR جاهزة للحفظ',
+          btnClose: 'إغلاق',
+          saveModalHint: 'إذا ما بدأ التحميل تلقائياً، اضغط مطولاً على الصورة (أو كليك يمين ← حفظ الصورة).',
+          btnDownloadDirect: 'تحميل الصورة (PNG)',
+          scanTitle: 'ماسح رموز QR',
+          scanSubtitle: 'امسح بالكاميرا مباشرة أو ارفع صورة من جهازك',
+          btnStartCam: 'تشغيل الكاميرا',
+          btnStopCam: 'إيقاف الكاميرا',
+          dropTitle: 'ارفع صورة QR Code أو اسحبها هنا',
+          dropHint: 'PNG, JPG, WebP',
+          scanSuccess: 'تم قراءة الرمز بنجاح',
+          btnOpenLink: 'فتح الرابط',
+          btnCopyText: 'نسخ النص',
+          btnUseInGen: 'صنع QR منه',
+          tutSkip: 'تخطي',
+          tutPrev: 'السابق',
+          tutNext: 'التالي',
+          tutDone: 'ابدأ الآن',
+          toastDownloaded: 'تم تجهيز الصورة للتحميل!',
+          toastCopied: 'تم النسخ!',
+          toastNoQrFound: 'ما لقينا رمز QR واضح في هذه الصورة.',
+          camBlockedMsg: 'المتصفح أو نافذة المعاينة تمنع تشغيل الكاميرا هنا (تحتاج لفتح الملف عبر HTTPS). تقدر تمسح أي QR فوراً برفع صورته بالأسفل!',
+          placeholderInput: 'حط الرابط أو النص هنا...',
+          tutSteps: [
+            { title: 'أهلاً بك في QR Studio!', desc: 'تطبيق بسيط وسريع يعمل بدون إنترنت لصنع رموز QR وتخصيصها وحفظها.' },
+            { title: '1. حط الرابط', desc: 'اكتب أو الصق أي رابط في الخانة الأولى، ورح يطلع رمز الـ QR فوراً.' },
+            { title: '2. خصّص الشكل واللون واحفظه', desc: 'اختار الشكل واللون اللي يعجبك، واضغط على "حفظ صورة QR" لتحميلها.' },
+            { title: '3. امسح أي QR Code', desc: 'من تبويب "ماسح QR" تقدر تمسح أي كود بالكاميرا أو برفع صورته من جهازك.' },
+          ],
+        },
+        en: {
+          appTitle: 'QR Studio',
+          tabGenerate: 'Generator',
+          tabScan: 'Scanner',
+          step1Title: 'Link or Text',
+          btnClear: 'Clear',
+          lengthWarn: 'Text is too long; shorten it for reliable scanning.',
+          step2Title: 'Code Shape',
+          shapeSquare: 'Square',
+          shapeRounded: 'Rounded',
+          shapeDots: 'Dots',
+          shapeClassy: 'Classy',
+          step3Title: 'Colors',
+          step4Title: 'Center Image (Optional)',
+          btnPickLogo: 'Choose Image from Gallery',
+          btnRemoveLogo: 'Remove',
+          presetClassic: 'Black',
+          presetInvert: 'White',
+          presetBlue: 'Blue',
+          presetGreen: 'Green',
+          presetRose: 'Rose',
+          fgColorLabel: 'Code Color',
+          bgColorLabel: 'Background',
+          contrastWarn: 'Low contrast between colors may make scanning harder.',
+          previewTitle: 'Preview',
+          btnReset: 'Reset',
+          btnSavePng: 'Save QR Image',
+          saveModalTitle: 'Your QR Image is Ready',
+          btnClose: 'Close',
+          saveModalHint: 'If download did not start automatically, long-press or right-click the image and choose Save Image.',
+          btnDownloadDirect: 'Download Image (PNG)',
+          scanTitle: 'QR Code Scanner',
+          scanSubtitle: 'Scan with your camera or upload an image',
+          btnStartCam: 'Start Camera',
+          btnStopCam: 'Stop Camera',
+          dropTitle: 'Upload or drag a QR image here',
+          dropHint: 'PNG, JPG, WebP',
+          scanSuccess: 'QR Code decoded',
+          btnOpenLink: 'Open Link',
+          btnCopyText: 'Copy Text',
+          btnUseInGen: 'Use in Generator',
+          tutSkip: 'Skip',
+          tutPrev: 'Back',
+          tutNext: 'Next',
+          tutDone: 'Get Started',
+          toastDownloaded: 'QR image ready!',
+          toastCopied: 'Copied!',
+          toastNoQrFound: 'No readable QR code found in this image.',
+          camBlockedMsg: 'Camera access is blocked in this preview or non-HTTPS page. You can still scan any QR code by uploading its image below!',
+          placeholderInput: 'Paste your URL or text here...',
+          tutSteps: [
+            { title: 'Welcome to QR Studio!', desc: 'A fast, offline-ready tool to create custom QR codes, style them, and scan any code.' },
+            { title: '1. Enter Your Link', desc: 'Type or paste any link in the input box and your QR code updates live.' },
+            { title: '2. Customize & Save', desc: 'Pick your shape and colors, then click "Save QR Image" to download it.' },
+            { title: '3. Scan Any QR Code', desc: 'Switch to the Scanner tab to scan via camera or image upload.' },
+          ],
+        },
+      };
+
+      const defaultState = {
+        lang: 'ar',
+        theme: 'dark',
+        tab: 'generate',
+        data: 'https://google.com',
+        shape: 'rounded',
+        fgColor: '#000000',
+        bgColor: '#ffffff',
+        logoImg: null,
+      };
+      let state = { ...defaultState };
+
+      function safeGet(k, fb = null) { try { const v = localStorage.getItem(k); return v !== null ? v : fb; } catch { return fb; } }
+      function safeSet(k, v) { try { localStorage.setItem(k, v); } catch {} }
+
+      const savedLang = safeGet('qrs_lang');
+      if (savedLang === 'en' || savedLang === 'ar') state.lang = savedLang;
+      const savedTheme = safeGet('qrs_theme');
+      if (savedTheme === 'light' || savedTheme === 'dark') state.theme = savedTheme;
+
+      const qrCanvas = document.getElementById('qr-canvas');
+
+      function renderQR() {
+        const { truncated } = drawQRToCanvas(qrCanvas, state.data.trim() || ' ', {
+          shape: state.shape,
+          fgColor: state.fgColor,
+          bgColor: state.bgColor,
+          logoImg: state.logoImg,
+        });
+        document.getElementById('length-warning').classList.toggle('hidden', !truncated);
+        checkContrast();
+        document.querySelectorAll('.shape-btn').forEach((b) => {
+          b.classList.toggle('active', b.getAttribute('data-shape') === state.shape);
+        });
+      }
+
+      function hexToRgb(hex) {
+        const clean = hex.replace('#', '');
+        if (clean.length !== 6) return null;
+        return { r: parseInt(clean.slice(0, 2), 16), g: parseInt(clean.slice(2, 4), 16), b: parseInt(clean.slice(4, 6), 16) };
+      }
+      function luminance({ r, g, b }) {
+        const a = [r, g, b].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+        return 0.2126 * a[0] + 0.7152 * a[1] + 0.0722 * a[2];
+      }
+      function checkContrast() {
+        const c1 = hexToRgb(state.fgColor), c2 = hexToRgb(state.bgColor);
+        if (!c1 || !c2) return;
+        const l1 = luminance(c1), l2 = luminance(c2);
+        const ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+        document.getElementById('contrast-warning').classList.toggle('hidden', ratio >= 2.8);
+      }
+
+      function applyTheme() {
+        const isDark = state.theme === 'dark';
+        document.documentElement.classList.toggle('light-theme', !isDark);
+        document.documentElement.setAttribute('data-theme', state.theme);
+        document.getElementById('icon-sun').classList.toggle('hidden', !isDark);
+        document.getElementById('icon-moon').classList.toggle('hidden', isDark);
+        safeSet('qrs_theme', state.theme);
+      }
+
+      function applyLanguage() {
+        const dict = i18n[state.lang];
+        const html = document.documentElement;
+        html.lang = state.lang;
+        html.dir = state.lang === 'ar' ? 'rtl' : 'ltr';
+        document.getElementById('btn-toggle-lang').textContent = state.lang === 'ar' ? 'EN' : 'عربي';
+        document.getElementById('qr-input').placeholder = dict.placeholderInput;
+        document.querySelectorAll('[data-i18n]').forEach((el) => {
+          const key = el.getAttribute('data-i18n');
+          if (dict[key]) el.textContent = dict[key];
+        });
+        if (!document.getElementById('tutorial-modal').classList.contains('hidden')) renderTutorialStep();
+        safeSet('qrs_lang', state.lang);
+      }
+
+      function switchTab(tab) {
+        state.tab = tab;
+        const gen = document.getElementById('view-generate');
+        const scan = document.getElementById('view-scan');
+        gen.classList.toggle('hidden', tab !== 'generate');
+        scan.classList.toggle('hidden', tab !== 'scan');
+        const activeEl = tab === 'generate' ? gen : scan;
+        activeEl.classList.remove('anim-view');
+        void activeEl.offsetWidth;
+        activeEl.classList.add('anim-view');
+        if (tab === 'generate') stopCamera();
+        document.querySelectorAll('.tab-btn').forEach((btn) => {
+          btn.classList.toggle('active', btn.getAttribute('data-tab') === tab);
+        });
+      }
+      document.querySelectorAll('.tab-btn').forEach((btn) => {
+        btn.addEventListener('click', () => switchTab(btn.getAttribute('data-tab')));
+      });
+
+      const qrInput = document.getElementById('qr-input');
+      qrInput.addEventListener('input', (e) => { state.data = e.target.value; renderQR(); });
+      document.getElementById('btn-clear-input').addEventListener('click', () => {
+        qrInput.value = ''; state.data = ''; renderQR(); qrInput.focus();
+      });
+
+      document.querySelectorAll('.shape-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.shape = btn.getAttribute('data-shape');
+          renderQR();
+          qrCanvas.classList.remove('anim-pop');
+          void qrCanvas.offsetWidth;
+          qrCanvas.classList.add('anim-pop');
+        });
+      });
+
+      function bindColorPair(pickerId, hexId, key) {
+        const picker = document.getElementById(pickerId);
+        const hex = document.getElementById(hexId);
+        picker.addEventListener('input', (e) => { state[key] = e.target.value; hex.value = e.target.value; renderQR(); });
+        hex.addEventListener('input', (e) => {
+          const val = e.target.value.trim();
+          if (/^#[0-9A-Fa-f]{6}$/.test(val)) { state[key] = val; picker.value = val; renderQR(); }
+        });
+      }
+      bindColorPair('color-fg', 'color-fg-hex', 'fgColor');
+      bindColorPair('color-bg', 'color-bg-hex', 'bgColor');
+
+      document.querySelectorAll('.preset-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.fgColor = btn.getAttribute('data-fg');
+          state.bgColor = btn.getAttribute('data-bg');
+          document.getElementById('color-fg').value = state.fgColor;
+          document.getElementById('color-fg-hex').value = state.fgColor;
+          document.getElementById('color-bg').value = state.bgColor;
+          document.getElementById('color-bg-hex').value = state.bgColor;
+          renderQR();
+        });
+      });
+
+      const logoInput = document.getElementById('logo-file-input');
+      const logoThumb = document.getElementById('logo-thumb');
+      const btnRemoveLogo = document.getElementById('btn-remove-logo');
+
+      document.getElementById('btn-pick-logo').addEventListener('click', () => logoInput.click());
+      logoInput.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const img = new Image();
+          img.onload = () => {
+            state.logoImg = img;
+            logoThumb.src = ev.target.result;
+            logoThumb.classList.remove('hidden');
+            btnRemoveLogo.classList.remove('hidden');
+            renderQR();
+          };
+          img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+        logoInput.value = '';
+      });
+
+      btnRemoveLogo.addEventListener('click', () => {
+        state.logoImg = null;
+        logoThumb.src = '';
+        logoThumb.classList.add('hidden');
+        btnRemoveLogo.classList.add('hidden');
+        renderQR();
+      });
+
+      document.getElementById('btn-reset-style').addEventListener('click', () => {
+        state.shape = defaultState.shape;
+        state.fgColor = defaultState.fgColor;
+        state.bgColor = defaultState.bgColor;
+        state.logoImg = null;
+        logoThumb.src = '';
+        logoThumb.classList.add('hidden');
+        btnRemoveLogo.classList.add('hidden');
+        document.getElementById('color-fg').value = state.fgColor;
+        document.getElementById('color-fg-hex').value = state.fgColor;
+        document.getElementById('color-bg').value = state.bgColor;
+        document.getElementById('color-bg-hex').value = state.bgColor;
+        renderQR();
+      });
+
+      // Save Image: generates 1024x1024 PNG, attempts direct download AND opens Save Modal with <img>
+      document.getElementById('btn-download-png').addEventListener('click', () => {
+        const exportCanvas = document.createElement('canvas');
+        exportCanvas.width = 1024;
+        exportCanvas.height = 1024;
+        drawQRToCanvas(exportCanvas, state.data.trim() || ' ', {
+          shape: state.shape,
+          fgColor: state.fgColor,
+          bgColor: state.bgColor,
+          logoImg: state.logoImg,
+        });
+        const dataUrl = exportCanvas.toDataURL('image/png');
+
+        // 1. Trigger standard download
+        const a = document.createElement('a');
+        a.href = dataUrl;
+        a.download = 'qr-code.png';
+        a.style.display = 'none';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+
+        // 2. Open save modal so user can also right-click/long-press if browser/preview blocks auto-download
+        document.getElementById('save-img-el').src = dataUrl;
+        document.getElementById('save-direct-link').href = dataUrl;
+        document.getElementById('save-modal').classList.remove('hidden');
+        showToast(i18n[state.lang].toastDownloaded);
+      });
+
+      document.getElementById('btn-close-save').addEventListener('click', () => {
+        document.getElementById('save-modal').classList.add('hidden');
+      });
+
+      // =========================================================================
+      // 4. OFFLINE-CAPABLE SCANNER (BarcodeDetector + jsQR fallback)
+      // =========================================================================
+      let cameraStream = null;
+      let scanRafId = null;
+      const videoEl = document.getElementById('scan-video');
+      const scanCanvas = document.getElementById('scan-canvas');
+      const scanCtx = scanCanvas.getContext('2d', { willReadFrequently: true });
+      const barcodeDetector = ('BarcodeDetector' in window) ? new BarcodeDetector({ formats: ['qr_code'] }) : null;
+
+      async function decodeSource(source, w, h) {
+        // 1. Try native offline BarcodeDetector first
+        if (barcodeDetector) {
+          try {
+            const results = await barcodeDetector.detect(source);
+            if (results && results.length > 0 && results[0].rawValue) {
+              return results[0].rawValue;
+            }
+          } catch {}
+        }
+        // 2. Try jsQR (if loaded)
+        if (typeof window.jsQR === 'function') {
+          scanCanvas.width = w;
+          scanCanvas.height = h;
+          scanCtx.fillStyle = '#ffffff';
+          scanCtx.fillRect(0, 0, w, h);
+          scanCtx.drawImage(source, 0, 0, w, h);
+          const imgData = scanCtx.getImageData(0, 0, w, h);
+          const code = window.jsQR(imgData.data, w, h, { inversionAttempts: 'attemptBoth' });
+          if (code && code.data) return code.data;
+        }
+        return null;
+      }
+
+      async function startCamera() {
+        const errBox = document.getElementById('camera-error');
+        errBox.classList.add('hidden');
+        try {
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            throw new Error('No mediaDevices');
+          }
+          cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+          videoEl.srcObject = cameraStream;
+          await videoEl.play();
+          document.getElementById('camera-container').classList.remove('hidden');
+          document.getElementById('btn-start-camera').classList.add('hidden');
+          document.getElementById('btn-stop-camera').classList.remove('hidden');
+          scanRafId = requestAnimationFrame(tickCamera);
+        } catch {
+          errBox.textContent = i18n[state.lang].camBlockedMsg;
+          errBox.classList.remove('hidden');
+        }
+      }
+
+      function stopCamera() {
+        if (scanRafId) { cancelAnimationFrame(scanRafId); scanRafId = null; }
+        if (cameraStream) { cameraStream.getTracks().forEach((t) => t.stop()); cameraStream = null; }
+        videoEl.srcObject = null;
+        document.getElementById('camera-container').classList.add('hidden');
+        document.getElementById('btn-start-camera').classList.remove('hidden');
+        document.getElementById('btn-stop-camera').classList.add('hidden');
+      }
+
+      async function tickCamera() {
+        if (!cameraStream) return;
+        if (videoEl.readyState === videoEl.HAVE_ENOUGH_DATA) {
+          const decoded = await decodeSource(videoEl, videoEl.videoWidth, videoEl.videoHeight);
+          if (decoded) {
+            showScanResult(decoded);
+            stopCamera();
+            return;
+          }
+        }
+        scanRafId = requestAnimationFrame(tickCamera);
+      }
+
+      document.getElementById('btn-start-camera').addEventListener('click', startCamera);
+      document.getElementById('btn-stop-camera').addEventListener('click', stopCamera);
+
+      const dropZone = document.getElementById('drop-zone');
+      const fileInput = document.getElementById('scan-file-input');
+      dropZone.addEventListener('click', () => fileInput.click());
+      dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('dragover'); });
+      dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+      dropZone.addEventListener('drop', (e) => {
+        e.preventDefault(); dropZone.classList.remove('dragover');
+        if (e.dataTransfer.files && e.dataTransfer.files[0]) decodeImageFile(e.dataTransfer.files[0]);
+      });
+      fileInput.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files[0]) { decodeImageFile(e.target.files[0]); fileInput.value = ''; }
+      });
+
+      function decodeImageFile(file) {
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const img = new Image();
+          img.onload = async () => {
+            const maxDim = 1200;
+            let w = img.width, h = img.height;
+            if (w > maxDim || h > maxDim) {
+              const ratio = Math.min(maxDim / w, maxDim / h);
+              w = Math.round(w * ratio); h = Math.round(h * ratio);
+            }
+            const decoded = await decodeSource(img, w, h);
+            if (decoded) showScanResult(decoded);
+            else showToast(i18n[state.lang].toastNoQrFound);
+          };
+          img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+      }
+
+      function showScanResult(text) {
+        const card = document.getElementById('scan-result-card');
+        const textEl = document.getElementById('scan-result-text');
+        const openBtn = document.getElementById('btn-open-scanned-url');
+        textEl.textContent = text;
+        card.classList.remove('hidden');
+        const isUrl = /^https?:\/\/\S+$/i.test(text.trim());
+        openBtn.classList.toggle('hidden', !isUrl);
+        if (isUrl) openBtn.href = text.trim();
+      }
+
+      document.getElementById('btn-clear-scan').addEventListener('click', () => {
+        document.getElementById('scan-result-card').classList.add('hidden');
+      });
+
+      document.getElementById('btn-copy-scanned').addEventListener('click', () => {
+        const text = document.getElementById('scan-result-text').textContent;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).catch(() => legacyCopy(text));
+        } else legacyCopy(text);
+        showToast(i18n[state.lang].toastCopied);
+      });
+
+      function legacyCopy(text) {
+        const ta = document.createElement('textarea');
+        ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select();
+        try { document.execCommand('copy'); } catch {}
+        document.body.removeChild(ta);
+      }
+
+      document.getElementById('btn-edit-scanned').addEventListener('click', () => {
+        const text = document.getElementById('scan-result-text').textContent;
+        qrInput.value = text; state.data = text; renderQR(); switchTab('generate');
+      });
+
+      // =========================================================================
+      // 5. TUTORIAL MODAL
+      // =========================================================================
+      let tutStep = 0;
+      const tutIcons = [
+        '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM17 17h4v4h-4z"/></svg>',
+        '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>',
+        '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
+        '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 12h10"/></svg>',
+      ];
+
+      function openTutorial() {
+        tutStep = 0;
+        document.getElementById('tutorial-modal').classList.remove('hidden');
+        renderTutorialStep();
+      }
+      function closeTutorial() {
+        document.getElementById('tutorial-modal').classList.add('hidden');
+        safeSet('qrs_tutorial_seen', '1');
+      }
+      function renderTutorialStep() {
+        const dict = i18n[state.lang], steps = dict.tutSteps, cur = steps[tutStep];
+        document.getElementById('tut-step-badge').textContent = `${tutStep + 1} / ${steps.length}`;
+        document.getElementById('tut-icon-box').innerHTML = tutIcons[tutStep];
+        document.getElementById('tut-title').textContent = cur.title;
+        document.getElementById('tut-desc').textContent = cur.desc;
+        document.getElementById('btn-tut-prev').style.visibility = tutStep === 0 ? 'hidden' : 'visible';
+        document.getElementById('btn-tut-next').textContent = tutStep === steps.length - 1 ? dict.tutDone : dict.tutNext;
+        const dots = document.getElementById('tut-dots');
+        dots.innerHTML = '';
+        steps.forEach((_, i) => {
+          const d = document.createElement('span');
+          d.className = 'tut-dot' + (i === tutStep ? ' active' : '');
+          dots.appendChild(d);
+        });
+      }
+
+      document.getElementById('btn-open-tutorial').addEventListener('click', openTutorial);
+      document.getElementById('btn-skip-tutorial').addEventListener('click', closeTutorial);
+      document.getElementById('btn-tut-prev').addEventListener('click', () => { if (tutStep > 0) { tutStep--; renderTutorialStep(); } });
+      document.getElementById('btn-tut-next').addEventListener('click', () => {
+        if (tutStep < i18n[state.lang].tutSteps.length - 1) { tutStep++; renderTutorialStep(); }
+        else closeTutorial();
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          if (!document.getElementById('tutorial-modal').classList.contains('hidden')) closeTutorial();
+          if (!document.getElementById('save-modal').classList.contains('hidden')) document.getElementById('save-modal').classList.add('hidden');
+        }
+      });
+
+      let toastTimer = null;
+      function showToast(msg) {
+        const el = document.getElementById('toast');
+        el.textContent = msg;
+        el.classList.remove('hidden');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.add('hidden'), 2600);
+      }
+
+      document.getElementById('btn-toggle-theme').addEventListener('click', () => {
+        state.theme = state.theme === 'dark' ? 'light' : 'dark';
+        applyTheme();
+      });
+      document.getElementById('btn-toggle-lang').addEventListener('click', () => {
+        state.lang = state.lang === 'ar' ? 'en' : 'ar';
+        applyLanguage();
+      });
+
+      // Init
+      applyTheme();
+      applyLanguage();
+      switchTab('generate');
+      renderQR();
+      if (!safeGet('qrs_tutorial_seen')) openTutorial();
+    })();
+  </script>
+</body>
+</html>
